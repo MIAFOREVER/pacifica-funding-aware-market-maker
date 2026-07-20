@@ -22,6 +22,16 @@ interface BatchResponse {
   results: BatchResult[];
 }
 
+const MAX_GET_RETRIES = 2;
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function retryDelay(attempt: number): number {
+  return 250 * 2 ** attempt + Math.floor(Math.random() * 100);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -106,6 +116,7 @@ export class PacificaRestClient {
   private async request<T>(
     path: string,
     options: RequestOptions = {},
+    attempt = 0,
   ): Promise<T> {
     const url = new URL(path, this.baseUrl);
     for (const [key, value] of Object.entries(options.query ?? {})) {
@@ -117,14 +128,32 @@ export class PacificaRestClient {
     };
     if (this.apiConfigKey) headers['PF-API-KEY'] = this.apiConfigKey;
 
+    const method = options.method ?? 'GET';
     const requestInit: RequestInit = {
-      method: options.method ?? 'GET',
+      method,
       headers,
       signal: AbortSignal.timeout(10_000),
     };
     if (options.body) requestInit.body = JSON.stringify(options.body);
-    const response = await fetch(url, requestInit);
+    let response: Response;
+    try {
+      response = await fetch(url, requestInit);
+    } catch (error) {
+      if (method === 'GET' && attempt < MAX_GET_RETRIES) {
+        await delay(retryDelay(attempt));
+        return this.request<T>(path, options, attempt + 1);
+      }
+      throw error;
+    }
     const raw = await response.text();
+    if (
+      method === 'GET' &&
+      attempt < MAX_GET_RETRIES &&
+      (response.status === 429 || response.status >= 500)
+    ) {
+      await delay(retryDelay(attempt));
+      return this.request<T>(path, options, attempt + 1);
+    }
     let parsed: unknown;
     try {
       parsed = raw ? JSON.parse(raw) : {};

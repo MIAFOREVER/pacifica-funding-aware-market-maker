@@ -48,12 +48,17 @@ export class MarketMakerBot {
     private readonly logger: Logger,
   ) {
     this.rest = new PacificaRestClient(config.restUrl, config.apiConfigKey);
+    const signingPrivateKey =
+      config.signingMode === 'agent'
+        ? config.agentPrivateKey
+        : config.accountPrivateKey;
     const signer =
-      !config.dryRun && config.account && config.agentPrivateKey
+      !config.dryRun && config.account && signingPrivateKey
         ? new PacificaSigner(
             config.account,
             config.signatureExpiryWindowMs,
-            config.agentPrivateKey,
+            signingPrivateKey,
+            config.signingMode,
           )
         : undefined;
     this.registry = new OrderRegistry(config.stateFile);
@@ -100,7 +105,9 @@ export class MarketMakerBot {
     try {
       await this.initialize();
       this.monitoring.start();
+      const websocketBookCutoff = Date.now();
       await this.ws.connect();
+      await this.waitForFreshWebSocketBook(websocketBookCutoff);
 
       do {
         try {
@@ -156,6 +163,7 @@ export class MarketMakerBot {
       {
         environment: this.config.environment,
         dryRun: this.config.dryRun,
+        signingMode: this.config.signingMode,
         symbol: this.config.symbol,
         restUrl: this.config.restUrl,
         wsUrl: this.config.wsUrl,
@@ -165,6 +173,22 @@ export class MarketMakerBot {
         orderNotionalUsd: this.config.orderNotionalUsd,
       },
       'Pacifica market maker initialized',
+    );
+  }
+
+  private async waitForFreshWebSocketBook(
+    receivedAfter: number,
+  ): Promise<void> {
+    const timeoutMs = Math.max(this.config.marketDataStaleMs * 2, 5_000);
+    const deadline = Date.now() + timeoutMs;
+
+    while (!this.stopRequested && Date.now() < deadline) {
+      if (this.book && this.book.receivedAt >= receivedAfter) return;
+      await delay(50);
+    }
+
+    throw new Error(
+      `No fresh ${this.config.symbol} WebSocket book received within ${timeoutMs}ms`,
     );
   }
 

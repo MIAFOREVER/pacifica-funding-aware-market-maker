@@ -4,7 +4,8 @@
 
 1. Verify `PACIFICA_ENV` and the account address.
 2. Use a dedicated, funded subaccount.
-3. Confirm the Agent Wallet is bound to that exact account.
+3. Confirm the selected signing mode and credential. Prefer a bound Agent
+   Wallet; for direct mode, verify the account is dedicated and low balance.
 4. Check Pacifica market status, tick size, lot size, minimum notional, current
    fees, funding, and rate limits.
 5. Run `pnpm once` with `DRY_RUN=true`.
@@ -40,8 +41,10 @@ The bot cancels owned orders on the first stale-data halt.
 
 Check:
 
-- Agent Wallet private key is a base58-encoded 64-byte Solana keypair
-- Agent Wallet public key is bound to `PACIFICA_ACCOUNT`
+- the selected signing private key is a base58-encoded 64-byte Solana keypair
+- in Agent mode, its public key is bound to `PACIFICA_ACCOUNT`
+- in direct mode, its public key equals `PACIFICA_ACCOUNT` and
+  `ALLOW_DIRECT_WALLET_SIGNING=true`
 - server clock is synchronized
 - `SIGNATURE_EXPIRY_WINDOW_MS` is not too small for observed latency
 - payload tick size, lot size, notional, and `ALO` constraints

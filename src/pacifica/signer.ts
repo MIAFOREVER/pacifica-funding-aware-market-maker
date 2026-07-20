@@ -1,5 +1,6 @@
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
+import type { SigningMode } from '../types.js';
 import type {
   CancelOrderPayload,
   CreateOrderPayload,
@@ -49,16 +50,23 @@ export class PacificaSigner {
     private readonly account: string,
     private readonly expiryWindowMs: number,
     privateKeyBase58: string,
+    private readonly mode: SigningMode = 'agent',
   ) {
     const decoded = bs58.decode(privateKeyBase58);
     if (decoded.length !== nacl.sign.secretKeyLength) {
       throw new Error(
-        `Agent private key must decode to ${nacl.sign.secretKeyLength} bytes`,
+        `Signing private key must decode to ${nacl.sign.secretKeyLength} bytes`,
       );
     }
     const keyPair = nacl.sign.keyPair.fromSecretKey(decoded);
     this.secretKey = keyPair.secretKey;
     this.publicKey = bs58.encode(keyPair.publicKey);
+
+    if (this.mode === 'direct' && this.publicKey !== this.account) {
+      throw new Error(
+        'Direct signing private key does not match PACIFICA_ACCOUNT',
+      );
+    }
   }
 
   signCreate(
@@ -99,7 +107,7 @@ export class PacificaSigner {
 
     return {
       account: this.account,
-      agent_wallet: this.publicKey,
+      agent_wallet: this.mode === 'agent' ? this.publicKey : null,
       signature: bs58.encode(signature),
       timestamp,
       expiry_window: this.expiryWindowMs,

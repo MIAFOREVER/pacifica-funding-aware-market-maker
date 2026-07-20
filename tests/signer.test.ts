@@ -54,4 +54,55 @@ describe('PacificaSigner', () => {
       ),
     ).toBe(true);
   });
+
+  it('creates a direct signature without an Agent Wallet header', () => {
+    const keyPair = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(9));
+    const account = bs58.encode(keyPair.publicKey);
+    const signer = new PacificaSigner(
+      account,
+      5_000,
+      bs58.encode(keyPair.secretKey),
+      'direct',
+    );
+    const timestamp = 1_750_000_000_000;
+    const payload = {
+      symbol: 'BTC',
+      price: '100000',
+      reduce_only: false,
+      amount: '0.001',
+      side: 'bid' as const,
+      tif: 'ALO' as const,
+      client_order_id: '54a88aca-1db7-4354-85d6-66797f86c881',
+    };
+    const signed = signer.signCreate(payload, timestamp);
+    const message = canonicalSigningMessage(
+      'create_order',
+      timestamp,
+      5_000,
+      payload,
+    );
+
+    expect(signed.agent_wallet).toBeNull();
+    expect(
+      nacl.sign.detached.verify(
+        new TextEncoder().encode(message),
+        bs58.decode(signed.signature),
+        keyPair.publicKey,
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a direct signing key that does not match the account', () => {
+    const keyPair = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(11));
+
+    expect(
+      () =>
+        new PacificaSigner(
+          'different-account',
+          5_000,
+          bs58.encode(keyPair.secretKey),
+          'direct',
+        ),
+    ).toThrow(/does not match PACIFICA_ACCOUNT/);
+  });
 });

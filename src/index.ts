@@ -9,9 +9,11 @@ const logger = pino({
   redact: {
     paths: [
       'agentPrivateKey',
+      'accountPrivateKey',
       'apiConfigKey',
       '*.signature',
       '*.agentPrivateKey',
+      '*.accountPrivateKey',
       '*.apiConfigKey',
     ],
     censor: '[REDACTED]',

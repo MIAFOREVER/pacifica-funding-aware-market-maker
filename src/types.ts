@@ -1,6 +1,8 @@
 export type PacificaEnvironment =
   'mainnet' | 'testnet' | 'staging' | 'localnet';
 
+export type SigningMode = 'agent' | 'direct';
+
 export type OrderSide = 'bid' | 'ask';
 
 export interface MarketInfo {

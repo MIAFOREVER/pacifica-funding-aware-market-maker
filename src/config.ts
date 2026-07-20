@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import type { PacificaEnvironment } from './types.js';
+import type { PacificaEnvironment, SigningMode } from './types.js';
 
 const ENDPOINTS: Record<
   PacificaEnvironment,
@@ -49,9 +49,12 @@ const schema = z.object({
   PACIFICA_REST_URL: z.url().optional(),
   PACIFICA_WS_URL: z.url().optional(),
   PACIFICA_ACCOUNT: z.string().trim().optional(),
+  PACIFICA_SIGNING_MODE: z.enum(['agent', 'direct']).default('agent'),
   PACIFICA_AGENT_PRIVATE_KEY: z.string().trim().optional(),
+  PACIFICA_ACCOUNT_PRIVATE_KEY: z.string().trim().optional(),
   PACIFICA_API_CONFIG_KEY: z.string().trim().optional(),
   DRY_RUN: booleanValue(true),
+  ALLOW_DIRECT_WALLET_SIGNING: booleanValue(false),
   ALLOW_MAINNET: booleanValue(false),
   LIVE_TRADING_CONFIRM: z.string().optional(),
   SYMBOL: z.string().trim().min(1).default('BTC'),
@@ -95,7 +98,9 @@ export interface BotConfig {
   restUrl: string;
   wsUrl: string;
   account?: string;
+  signingMode: SigningMode;
   agentPrivateKey?: string;
+  accountPrivateKey?: string;
   apiConfigKey?: string;
   dryRun: boolean;
   symbol: string;
@@ -134,10 +139,24 @@ export function loadConfig(
   const endpoints = ENDPOINTS[parsed.PACIFICA_ENV];
 
   if (!parsed.DRY_RUN) {
-    if (!parsed.PACIFICA_ACCOUNT || !parsed.PACIFICA_AGENT_PRIVATE_KEY) {
-      throw new Error(
-        'Live mode requires PACIFICA_ACCOUNT and PACIFICA_AGENT_PRIVATE_KEY',
-      );
+    if (!parsed.PACIFICA_ACCOUNT) {
+      throw new Error('Live mode requires PACIFICA_ACCOUNT');
+    }
+    if (
+      parsed.PACIFICA_SIGNING_MODE === 'agent' &&
+      !parsed.PACIFICA_AGENT_PRIVATE_KEY
+    ) {
+      throw new Error('Agent signing requires PACIFICA_AGENT_PRIVATE_KEY');
+    }
+    if (parsed.PACIFICA_SIGNING_MODE === 'direct') {
+      if (!parsed.PACIFICA_ACCOUNT_PRIVATE_KEY) {
+        throw new Error('Direct signing requires PACIFICA_ACCOUNT_PRIVATE_KEY');
+      }
+      if (!parsed.ALLOW_DIRECT_WALLET_SIGNING) {
+        throw new Error(
+          'Direct signing requires ALLOW_DIRECT_WALLET_SIGNING=true',
+        );
+      }
     }
     if (
       parsed.PACIFICA_ENV === 'mainnet' &&
@@ -154,6 +173,7 @@ export function loadConfig(
     restUrl: parsed.PACIFICA_REST_URL ?? endpoints.restUrl,
     wsUrl: parsed.PACIFICA_WS_URL ?? endpoints.wsUrl,
     dryRun: parsed.DRY_RUN,
+    signingMode: parsed.PACIFICA_SIGNING_MODE,
     symbol: parsed.SYMBOL.toUpperCase(),
     orderNotionalUsd: parsed.ORDER_NOTIONAL_USD,
     quoteLevels: parsed.QUOTE_LEVELS,
@@ -186,6 +206,9 @@ export function loadConfig(
   if (parsed.PACIFICA_ACCOUNT) result.account = parsed.PACIFICA_ACCOUNT;
   if (parsed.PACIFICA_AGENT_PRIVATE_KEY) {
     result.agentPrivateKey = parsed.PACIFICA_AGENT_PRIVATE_KEY;
+  }
+  if (parsed.PACIFICA_ACCOUNT_PRIVATE_KEY) {
+    result.accountPrivateKey = parsed.PACIFICA_ACCOUNT_PRIVATE_KEY;
   }
   if (parsed.PACIFICA_API_CONFIG_KEY) {
     result.apiConfigKey = parsed.PACIFICA_API_CONFIG_KEY;

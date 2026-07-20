@@ -17,7 +17,8 @@ exports health and metrics without affecting trading decisions.
 ## Data consistency
 
 - WebSocket order books are the low-latency source.
-- REST seeds the initial book before the WebSocket opens.
+- REST seeds the initial book before the WebSocket opens; the bot waits for a
+  newer WebSocket book before its first quote cycle.
 - Account, position, and order REST snapshots run periodically and after order
   updates.
 - WebSocket account events reduce the stale interval between REST snapshots.
@@ -74,8 +75,9 @@ replacement when the corresponding cancel failed.
 
 - Risk veto: suspend creates and attempt to cancel bot-owned orders once.
 - WebSocket disconnect: risk veto until reconnection and fresh data.
-- REST/trading errors: exponential WebSocket behavior is unaffected; quote
-  cycles retry until the consecutive-error limit.
+- REST reads retry transient network, `429`, and `5xx` failures. Trading POSTs
+  are never automatically retried because their server-side outcome may be
+  unknown.
 - Consecutive-error limit: emergency cancel, graceful shutdown, non-zero exit.
 - Process signal: graceful cancel and shutdown.
 - Hard process failure: persistent order registry supports `--cancel-only` on

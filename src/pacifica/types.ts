@@ -22,7 +22,7 @@ export interface RestBook {
 
 export interface SignedHeader {
   account: string;
-  agent_wallet: string;
+  agent_wallet: string | null;
   signature: string;
   timestamp: number;
   expiry_window: number;

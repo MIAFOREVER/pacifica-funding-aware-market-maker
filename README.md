@@ -13,7 +13,7 @@ reconciles them through Pacifica's signed batch order API.
 ## What is included
 
 - Pacifica REST and WebSocket clients
-- Canonical Ed25519 Agent Wallet request signing
+- Canonical Ed25519 signing with Agent Wallet and direct-account modes
 - Microprice plus oracle-anchored fair value
 - EWMA short-horizon volatility spread adjustment
 - Inventory-skewed prices and asymmetric quote sizes
@@ -36,7 +36,7 @@ flowchart LR
     FAIR --> QUOTES["Inventory-aware<br/>ALO quote ladder"]
     QUOTES --> RISK["Independent risk checks"]
     RISK --> OMS["Order reconciliation<br/>owned orders only"]
-    OMS --> SIGN["Agent Wallet signer"]
+    OMS --> SIGN["Ed25519 signer<br/>agent or direct"]
     SIGN --> BATCH["Pacifica batch API"]
     BATCH --> REST
 ```
@@ -52,8 +52,9 @@ sortKeys({
 })
 ```
 
-The compact JSON bytes are signed with the bound Agent Wallet's Ed25519 private
-key. The original account public key remains the request's `account`.
+The compact JSON bytes are signed either by a bound Agent Wallet or by the
+account key itself. Agent mode sends the signer public key as `agent_wallet`;
+direct mode sends `agent_wallet: null`.
 
 ## Strategy
 
@@ -87,15 +88,18 @@ funding, adverse-selection, and latency data.
 - Node.js 22+
 - pnpm 10+
 - A Pacifica account; use a dedicated subaccount for isolation
-- A Pacifica Agent Wallet bound to that account for live mode
+- A signing key: preferably a bound Pacifica Agent Wallet, or the account key
+  when direct signing is explicitly enabled
 
 Pacifica distinguishes two credentials:
 
-- **Agent Wallet:** signs trading operations. Live mode requires its private key.
+- **Agent Wallet:** signs trading operations without exposing the account key.
 - **API Config Key:** optional `PF-API-KEY` header for rate-limit attribution.
   It does not replace the Agent Wallet.
 
-Never use the original Solana wallet private key in this bot.
+Agent mode is the default and recommended production setup. Direct mode is
+supported, but it puts the account private key in the bot process and therefore
+has a much larger blast radius if the host or environment is compromised.
 
 ## Quick start
 
@@ -135,6 +139,7 @@ http://localhost:9090/metrics
 PACIFICA_ENV=testnet
 DRY_RUN=false
 PACIFICA_ACCOUNT=YOUR_ACCOUNT_PUBLIC_KEY
+PACIFICA_SIGNING_MODE=agent
 PACIFICA_AGENT_PRIVATE_KEY=YOUR_BOUND_AGENT_WALLET_PRIVATE_KEY
 ```
 
@@ -150,6 +155,25 @@ The bot persists its client order IDs in `.state/orders.json` and its UTC-day
 equity baseline in `.state/risk.json`, both with mode `0600`. Keep these files
 across restarts so order ownership and the daily-loss limit cannot be reset
 accidentally.
+
+### Direct account signing
+
+Pacifica also accepts an order signed by the account itself, so an Agent Wallet
+is not technically required. Direct mode has an additional explicit interlock:
+
+```dotenv
+PACIFICA_ENV=testnet
+DRY_RUN=false
+PACIFICA_ACCOUNT=YOUR_ACCOUNT_PUBLIC_KEY
+PACIFICA_SIGNING_MODE=direct
+PACIFICA_ACCOUNT_PRIVATE_KEY=YOUR_ACCOUNT_PRIVATE_KEY
+ALLOW_DIRECT_WALLET_SIGNING=true
+```
+
+At startup, the bot derives the public key from
+`PACIFICA_ACCOUNT_PRIVATE_KEY` and refuses to run if it does not equal
+`PACIFICA_ACCOUNT`. Use direct mode only on a dedicated low-balance account;
+never place a treasury or primary wallet key on a market-making host.
 
 ## Mainnet interlock
 
@@ -169,6 +193,7 @@ subaccount and the smallest permitted order notional.
 
 | Variable                      | Default | Purpose                                  |
 | ----------------------------- | ------: | ---------------------------------------- |
+| `PACIFICA_SIGNING_MODE`       | `agent` | `agent` (recommended) or `direct`        |
 | `ORDER_NOTIONAL_USD`          |    `25` | Target notional per quote level          |
 | `QUOTE_LEVELS`                |     `2` | Levels per side, maximum 5               |
 | `BASE_HALF_SPREAD_BPS`        |     `8` | Minimum distance from fair value         |
@@ -223,6 +248,7 @@ the monitoring endpoint on port 9090.
 
 - [API overview](https://docs.pacifica.fi/api-documentation/api)
 - [API Agent Keys](https://docs.pacifica.fi/api-documentation/api/signing/api-agent-keys)
+- [Signing implementation](https://docs.pacifica.fi/api-documentation/api/signing/implementation)
 - [Create limit order](https://docs.pacifica.fi/api-documentation/api/rest-api/orders/create-limit-order)
 - [Batch orders](https://docs.pacifica.fi/api-documentation/api/rest-api/orders/batch-orders)
 - [Order book WebSocket](https://docs.pacifica.fi/api-documentation/api/websocket/subscriptions/orderbook)
