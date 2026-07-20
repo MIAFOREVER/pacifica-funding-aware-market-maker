@@ -1,0 +1,16 @@
+services:
+  market-maker:
+    build: .
+    env_file:
+      - .env
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./.state:/app/.state
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
