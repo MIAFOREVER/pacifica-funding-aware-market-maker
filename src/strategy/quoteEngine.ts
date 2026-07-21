@@ -11,6 +11,10 @@ export interface QuoteDecision {
   inventoryNotionalUsd: number;
   inventoryRatio: number;
   halfSpreadBps: number;
+  reservationPrice: number;
+  bookImbalance: number;
+  bookImbalanceSkewBps: number;
+  fundingSkewBps: number;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -33,6 +37,18 @@ function signedPositionAmount(context: QuoteContext): number {
   if (!context.position) return 0;
   const amount = Number(context.position.amount);
   return context.position.side === 'bid' ? amount : -amount;
+}
+
+function weightedBookImbalance(context: QuoteContext, levels: number): number {
+  let bidDepth = 0;
+  let askDepth = 0;
+  for (let index = 0; index < levels; index += 1) {
+    const weight = 1 / (index + 1);
+    bidDepth += Number(context.book.bids[index]?.a ?? 0) * weight;
+    askDepth += Number(context.book.asks[index]?.a ?? 0) * weight;
+  }
+  const total = bidDepth + askDepth;
+  return total > 0 ? clamp((bidDepth - askDepth) / total, -1, 1) : 0;
 }
 
 export class QuoteEngine {
@@ -72,7 +88,14 @@ export class QuoteEngine {
     const oracle = Number(context.priceInfo?.oracle ?? 0);
     const oracleWeight =
       Number.isFinite(oracle) && oracle > 0 ? this.config.oracleWeight : 0;
-    const fairPrice = microPrice * (1 - oracleWeight) + oracle * oracleWeight;
+    const anchorPrice = microPrice * (1 - oracleWeight) + oracle * oracleWeight;
+    const bookImbalance = weightedBookImbalance(
+      context,
+      this.config.bookImbalanceLevels,
+    );
+    const bookImbalanceSkewBps =
+      bookImbalance * this.config.bookImbalanceSkewBps;
+    const fairPrice = anchorPrice * (1 + bookImbalanceSkewBps / 10_000);
     const volatilityBps = this.volatility.observe(fairPrice, now);
     const makerFeeBps = Math.max(context.makerFeeRate * 10_000, 0);
     const halfSpreadBps =
@@ -88,7 +111,19 @@ export class QuoteEngine {
     );
     const inventorySkewBps =
       inventoryRatio * this.config.inventorySkewBpsAtLimit;
-    const reservationPrice = fairPrice * (1 - inventorySkewBps / 10_000);
+    const nextFundingBps =
+      Number(context.priceInfo?.next_funding ?? 0) * 10_000;
+    const rawFundingSkewBps =
+      nextFundingBps *
+      this.config.fundingHorizonHours *
+      this.config.fundingSkewMultiplier;
+    const fundingSkewBps = clamp(
+      rawFundingSkewBps,
+      -this.config.maxFundingSkewBps,
+      this.config.maxFundingSkewBps,
+    );
+    const reservationPrice =
+      fairPrice * (1 - (inventorySkewBps + fundingSkewBps) / 10_000);
 
     const tick = new Decimal(context.market.tick_size);
     const lot = new Decimal(context.market.lot_size);
@@ -130,6 +165,10 @@ export class QuoteEngine {
       inventoryNotionalUsd,
       inventoryRatio,
       halfSpreadBps,
+      reservationPrice,
+      bookImbalance,
+      bookImbalanceSkewBps,
+      fundingSkewBps,
     };
   }
 

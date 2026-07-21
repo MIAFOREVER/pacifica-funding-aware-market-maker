@@ -233,8 +233,7 @@ export class MarketMakerBot {
         this.lastRiskSignature = signature;
       }
       if (!this.riskCancellationAttempted) {
-        await this.emergencyCancel();
-        this.riskCancellationAttempted = true;
+        this.riskCancellationAttempted = await this.emergencyCancel();
       }
       return;
     }
@@ -256,6 +255,11 @@ export class MarketMakerBot {
       'pacifica_volatility_basis_points',
       decision.volatilityBps,
     );
+    this.monitoring.gauge(
+      'pacifica_funding_skew_basis_points',
+      decision.fundingSkewBps,
+    );
+    this.monitoring.gauge('pacifica_book_imbalance', decision.bookImbalance);
     const execution = await this.orderManager.reconcile(
       quotes,
       this.openOrders,
@@ -281,6 +285,8 @@ export class MarketMakerBot {
           fairPrice: decision.fairPrice,
           halfSpreadBps: decision.halfSpreadBps,
           inventoryNotionalUsd: decision.inventoryNotionalUsd,
+          fundingSkewBps: decision.fundingSkewBps,
+          bookImbalance: decision.bookImbalance,
         },
         'Quote reconciliation completed',
       );
@@ -387,8 +393,8 @@ export class MarketMakerBot {
     });
   }
 
-  private async emergencyCancel(): Promise<void> {
-    if (this.config.dryRun || this.openOrders.length === 0) return;
+  private async emergencyCancel(): Promise<boolean> {
+    if (this.config.dryRun || this.openOrders.length === 0) return true;
     try {
       const result = await this.orderManager.cancelTracked(this.openOrders);
       this.monitoring.increment(
@@ -397,8 +403,10 @@ export class MarketMakerBot {
       );
       this.monitoring.increment('pacifica_order_failures_total', result.failed);
       this.nextRestSyncAt = 0;
+      return result.failed === 0;
     } catch (error) {
       this.logger.error({ err: error }, 'Emergency cancellation failed');
+      return false;
     }
   }
 

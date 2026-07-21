@@ -66,6 +66,11 @@ const schema = z.object({
   VOLATILITY_HALF_LIFE_MS: numberValue(30_000),
   INVENTORY_SKEW_BPS_AT_LIMIT: numberValue(25),
   ORACLE_WEIGHT: z.coerce.number().min(0).max(1).default(0.15),
+  FUNDING_HORIZON_HOURS: numberValue(4),
+  FUNDING_SKEW_MULTIPLIER: z.coerce.number().nonnegative().default(0.75),
+  MAX_FUNDING_SKEW_BPS: numberValue(20),
+  BOOK_IMBALANCE_LEVELS: z.coerce.number().int().min(1).max(10).default(5),
+  BOOK_IMBALANCE_SKEW_BPS: z.coerce.number().nonnegative().default(4),
   MAX_POSITION_NOTIONAL_USD: numberValue(250),
   MAX_OPEN_ORDER_NOTIONAL_USD: numberValue(250),
   MAX_DAILY_LOSS_USD: numberValue(50),
@@ -112,6 +117,11 @@ export interface BotConfig {
   volatilityHalfLifeMs: number;
   inventorySkewBpsAtLimit: number;
   oracleWeight: number;
+  fundingHorizonHours: number;
+  fundingSkewMultiplier: number;
+  maxFundingSkewBps: number;
+  bookImbalanceLevels: number;
+  bookImbalanceSkewBps: number;
   maxPositionNotionalUsd: number;
   maxOpenOrderNotionalUsd: number;
   maxDailyLossUsd: number;
@@ -183,6 +193,11 @@ export function loadConfig(
     volatilityHalfLifeMs: parsed.VOLATILITY_HALF_LIFE_MS,
     inventorySkewBpsAtLimit: parsed.INVENTORY_SKEW_BPS_AT_LIMIT,
     oracleWeight: parsed.ORACLE_WEIGHT,
+    fundingHorizonHours: parsed.FUNDING_HORIZON_HOURS,
+    fundingSkewMultiplier: parsed.FUNDING_SKEW_MULTIPLIER,
+    maxFundingSkewBps: parsed.MAX_FUNDING_SKEW_BPS,
+    bookImbalanceLevels: parsed.BOOK_IMBALANCE_LEVELS,
+    bookImbalanceSkewBps: parsed.BOOK_IMBALANCE_SKEW_BPS,
     maxPositionNotionalUsd: parsed.MAX_POSITION_NOTIONAL_USD,
     maxOpenOrderNotionalUsd: parsed.MAX_OPEN_ORDER_NOTIONAL_USD,
     maxDailyLossUsd: parsed.MAX_DAILY_LOSS_USD,

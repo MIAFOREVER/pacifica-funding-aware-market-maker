@@ -23,4 +23,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
-      - run: docker build -t pacifica-market-maker:ci .
+      - run: docker build -t pacifica-funding-aware-market-maker:ci .

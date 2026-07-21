@@ -83,4 +83,45 @@ describe('QuoteEngine', () => {
     expect(decision.inventoryRatio).toBe(1);
     expect(decision.quotes.every((quote) => quote.side === 'ask')).toBe(true);
   });
+
+  it('leans toward short inventory when positive funding pays shorts', () => {
+    const config = loadConfig({
+      ORACLE_WEIGHT: '0',
+      BOOK_IMBALANCE_SKEW_BPS: '0',
+      FUNDING_HORIZON_HOURS: '4',
+      FUNDING_SKEW_MULTIPLIER: '1',
+    });
+    const neutral = new QuoteEngine(config).generate(context(), 1);
+    const fundedContext = context();
+    fundedContext.priceInfo = {
+      symbol: 'BTC',
+      funding: '0',
+      next_funding: '0.0001',
+      oracle: '100',
+      mark: '100',
+      open_interest: '1',
+      volume_24h: '1',
+      yesterday_price: '100',
+    };
+    const funded = new QuoteEngine(config).generate(fundedContext, 1);
+
+    expect(funded.fundingSkewBps).toBe(4);
+    expect(funded.reservationPrice).toBeLessThan(neutral.reservationPrice);
+  });
+
+  it('uses weighted multi-level depth to adjust fair value', () => {
+    const config = loadConfig({
+      ORACLE_WEIGHT: '0',
+      FUNDING_SKEW_MULTIPLIER: '0',
+      BOOK_IMBALANCE_LEVELS: '2',
+      BOOK_IMBALANCE_SKEW_BPS: '10',
+    });
+    const input = context();
+    input.book.bids.push({ p: '98', a: '20', n: 1 });
+    input.book.asks.push({ p: '102', a: '1', n: 1 });
+    const decision = new QuoteEngine(config).generate(input, 1);
+
+    expect(decision.bookImbalance).toBeGreaterThan(0);
+    expect(decision.fairPrice).toBeGreaterThan(decision.microPrice);
+  });
 });

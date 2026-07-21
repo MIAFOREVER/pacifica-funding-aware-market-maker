@@ -1,5 +1,5 @@
 services:
-  market-maker:
+  funding-aware-market-maker:
     build: .
     env_file:
       - .env

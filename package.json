@@ -1,7 +1,7 @@
 {
-  "name": "pacifica-market-maker",
+  "name": "pacifica-funding-aware-market-maker",
   "version": "1.0.0",
-  "description": "A safe-by-default inventory-aware market-making bot for Pacifica",
+  "description": "A funding-aware, order-book-aware market-making bot for Pacifica",
   "type": "module",
   "private": true,
   "engines": {
